@@ -25,6 +25,14 @@ jobs:
             echo "PROJECT=." >> "$GITHUB_ENV"
           fi
 
+      - name: Fix resource file names
+        run: |
+          find "$PROJECT/app/src/main/res" -type f | while read -r f; do
+            d=$(dirname "$f"); b=$(basename "$f")
+            n=$(echo "$b" | tr 'A-Z' 'a-z' | tr '-' '_')
+            if [ "$b" != "$n" ]; then mv "$f" "$d/$n"; echo "renamed $b -> $n"; fi
+          done
+
       - name: Download sherpa-onnx aar
         run: |
           mkdir -p "$PROJECT/app/libs"
