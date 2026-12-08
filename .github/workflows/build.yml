@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+# برای ساختن «Release» (نسخه‌ی قابل دانلود برای به‌روزرسانی مستقیم داخل برنامه)
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,6 +20,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # اگر Yavar.zip توی ریپو باشد بازش می‌کند، وگرنه خود ریپو را پروژه می‌گیرد
       - name: Unpack project
         run: |
           if [ -f Yavar.zip ]; then
@@ -25,6 +30,7 @@ jobs:
             echo "PROJECT=." >> "$GITHUB_ENV"
           fi
 
+      # اسم فایل‌های داخل res باید فقط حرف کوچک، عدد و _ باشد (مثلاً Vazirmatn.ttf نامعتبر است)
       - name: Fix resource file names
         run: |
           find "$PROJECT/app/src/main/res" -type f | while read -r f; do
@@ -50,9 +56,21 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT }}
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }}
 
       - uses: actions/upload-artifact@v4
         with:
           name: yavar-apk
           path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/*.apk
+
+      # هر بیلد یک Release تازه می‌سازد؛ برنامه همین را برای به‌روزرسانی مستقیم می‌خواند
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$PROJECT"/app/build/outputs/apk/debug/*.apk yavar.apk
+          gh release create "build-${{ github.run_number }}" yavar.apk \
+            --repo "${{ github.repository }}" \
+            --title "یاور نسخه ${{ github.run_number }}" \
+            --notes "نسخه‌ی خودکار شماره‌ی ${{ github.run_number }}" \
+            --latest
