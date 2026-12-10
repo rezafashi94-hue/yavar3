@@ -20,15 +20,25 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # اگر Yavar.zip توی ریپو باشد بازش می‌کند، وگرنه خود ریپو را پروژه می‌گیرد
+      # Yavar.zip را هر جای ریپو باشد پیدا و باز می‌کند؛ بعد پوشه‌ی پروژه (جایی که settings.gradle.kts هست) را پیدا می‌کند
       - name: Unpack project
         run: |
-          if [ -f Yavar.zip ]; then
-            unzip -q Yavar.zip -d work
-            echo "PROJECT=work/Yavar" >> "$GITHUB_ENV"
+          Z=$(find . -iname 'Yavar.zip' -not -path './work/*' | head -n 1)
+          if [ -n "$Z" ]; then
+            echo "found zip: $Z"
+            unzip -q -o "$Z" -d work
+            S=$(find work -name settings.gradle.kts -not -path '*/build/*' | head -n 1)
           else
-            echo "PROJECT=." >> "$GITHUB_ENV"
+            echo "no zip, using repo itself"
+            S=$(find . -name settings.gradle.kts -not -path './work/*' | head -n 1)
           fi
+          if [ -z "$S" ]; then
+            echo "ERROR: پروژه پیدا نشد. فایل Yavar.zip باید داخل ریپو (صفحه‌ی اصلی) آپلود شده باشد."
+            echo "--- محتوای ریپو ---"; ls -la
+            exit 1
+          fi
+          echo "PROJECT=$(dirname "$S")" >> "$GITHUB_ENV"
+          echo "project dir: $(dirname "$S")"; ls -la "$(dirname "$S")"
 
       # اسم فایل‌های داخل res باید فقط حرف کوچک، عدد و _ باشد (مثلاً Vazirmatn.ttf نامعتبر است)
       - name: Fix resource file names
@@ -43,7 +53,7 @@ jobs:
         run: |
           mkdir -p "$PROJECT/app/libs"
           if ls "$PROJECT"/app/libs/*.aar >/dev/null 2>&1; then echo "aar already present"; exit 0; fi
-          for v in 2.0.3 2.0.2 2.0.1 1.13.7; do
+          for v in 1.13.8 1.13.7 1.13.6 1.13.5 1.12.40; do
             url="https://github.com/k2-fsa/sherpa-onnx/releases/download/v${v}/sherpa-onnx-${v}.aar"
             if curl -fL --retry 3 -o "$PROJECT/app/libs/sherpa-onnx-${v}.aar" "$url"; then
               echo "downloaded $v"; ls -l "$PROJECT/app/libs"; exit 0
@@ -53,10 +63,14 @@ jobs:
           echo "could not download sherpa-onnx aar"; exit 1
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT }}
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }}
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }};
+          else gradle assembleDebug --no-daemon -PbuildNumber=${{ github.run_number }}; fi
 
       - uses: actions/upload-artifact@v4
         with:
